@@ -164,6 +164,14 @@ export interface PaymentSummary {
 }
 
 export interface ShiftReportDto {
+  ledgerVersion?: number;
+  openingFloat?: number;
+  expectedCash?: number;
+  countedCash?: number;
+  variance?: number;
+  closeNote?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
   id?: string;
   shiftStart?: string;
   shiftEnd?: string;

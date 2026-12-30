@@ -1,3 +1,5 @@
+import { demo, kigali } from "@/lib/register";
+import { ShiftDetail } from "@/components/Register";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, useMemo } from "react";
 import { Clock, DollarSign, Receipt, Banknote, Loader2, Calendar } from "lucide-react";
@@ -142,7 +144,9 @@ function ShiftReportPage() {
                 {shifts.map((s) => (
                   <SelectItem key={s.id} value={s.id!}>
                     {s.shiftStart
-                      ? format(new Date(s.shiftStart), "MMM d, h:mm a")
+                      ? demo
+                        ? kigali(s.shiftStart)
+                        : format(new Date(s.shiftStart), "MMM d, h:mm a")
                       : s.id?.slice(0, 8)}
                     {!s.shiftEnd ? " (Active)" : ""}
                   </SelectItem>
@@ -175,7 +179,9 @@ function ShiftReportPage() {
               <span className="text-sm text-muted-foreground">
                 Started:{" "}
                 {activeShift.shiftStart
-                  ? format(new Date(activeShift.shiftStart), "MMM d, yyyy h:mm a")
+                  ? demo
+                    ? kigali(activeShift.shiftStart)
+                    : format(new Date(activeShift.shiftStart), "MMM d, yyyy h:mm a")
                   : "Unknown"}
               </span>
             </div>
@@ -197,14 +203,16 @@ function ShiftReportPage() {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Hourly Sales Chart */}
-              <div className="lg:col-span-2 rounded-xl border bg-card p-6 shadow-sm">
-                <h3 className="font-display text-lg font-bold mb-4">Hourly Sales Volume</h3>
-                <div className="h-[250px] w-full">
-                  <AnimatedBarChart data={HOURLY_SALES} xKey="hour" yKey="sales" />
+              {demo ? (
+                <ShiftDetail s={activeShift} />
+              ) : (
+                <div className="lg:col-span-2 rounded-xl border bg-card p-6 shadow-sm">
+                  <h3 className="font-display text-lg font-bold mb-4">Hourly Sales Volume</h3>
+                  <div className="h-[250px] w-full">
+                    <AnimatedBarChart data={HOURLY_SALES} xKey="hour" yKey="sales" />
+                  </div>
                 </div>
-              </div>
-
+              )}
               {/* Payment Summary */}
               <div className="rounded-xl border bg-card p-6 shadow-sm">
                 <h3 className="font-display text-lg font-bold mb-4">Payment Breakdown</h3>
@@ -212,7 +220,9 @@ function ShiftReportPage() {
                   {activeShift.paymentSummaries?.map((ps) => (
                     <div key={ps.type} className="flex flex-col gap-1">
                       <div className="flex justify-between text-sm">
-                        <span className="font-medium capitalize">{ps.type.toLowerCase()}</span>
+                        <span className="font-medium capitalize">
+                          {demo && ps.type === "UPI" ? "Mobile (simulated)" : ps.type.toLowerCase()}
+                        </span>
                         <span className="font-bold">{fmtMoney(ps.totalAmount)}</span>
                       </div>
                       <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
@@ -280,7 +290,15 @@ function ShiftReportPage() {
   );
 }
 
-function SummaryCard({ title, value, icon: Icon }: any) {
+function SummaryCard({
+  title,
+  value,
+  icon: Icon,
+}: {
+  title: string;
+  value: string | number;
+  icon: typeof Clock;
+}) {
   return (
     <div className="rounded-xl border bg-card p-6 shadow-sm">
       <div className="flex items-center justify-between">

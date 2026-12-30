@@ -33,3 +33,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Private screen-share material kept off the public repository.
+/public/demo-author.html

@@ -1,3 +1,5 @@
+import { demo, kigali } from "@/lib/register";
+
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { RotateCcw, Search, Loader2, Calendar, AlertCircle } from "lucide-react";
@@ -85,7 +87,7 @@ function RefundsPage() {
     if (!id) return;
     try {
       await api.post(`/api/refunds/${id}/approve-return`);
-      toast.success("Return approved — inventory restocked and refund completed");
+      toast.success("Return approved — inventory restocked");
       fetchRefunds(page);
     } catch (e) {
       toast.error(getApiErrorMessage(e));
@@ -125,18 +127,28 @@ function RefundsPage() {
           <div className="rounded-xl border border-amber-300/50 bg-amber-50/40 p-4 dark:bg-amber-950/20">
             <h2 className="font-semibold">Pending returns awaiting approval</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Confirm the product is back at this branch before approving — stock is restored automatically.
+              Confirm the product is back at this branch before approving — stock is restored
+              automatically.
             </p>
             <div className="mt-3 space-y-2">
               {pending.map((r) => (
-                <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-sm">
+                <div
+                  key={r.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-sm"
+                >
                   <div>
-                    <p className="font-medium">Order #{r.orderId?.slice(0, 8)} · {fmtMoney(r.amount)}</p>
+                    <p className="font-medium">
+                      Order #{r.orderId?.slice(0, 8)} · {fmtMoney(r.amount)}
+                    </p>
                     <p className="text-xs text-muted-foreground">{r.reason}</p>
                   </div>
                   <div className="flex gap-2">
-                    <Button size="sm" onClick={() => approve(r.id)}>Approve return</Button>
-                    <Button size="sm" variant="outline" onClick={() => reject(r.id)}>Reject</Button>
+                    <Button size="sm" onClick={() => approve(r.id)}>
+                      Approve return
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => reject(r.id)}>
+                      Reject
+                    </Button>
                   </div>
                 </div>
               ))}
@@ -184,19 +196,51 @@ function RefundsPage() {
                           <Calendar className="size-4 text-muted-foreground" />
                           <span>
                             {refund.createdAt
-                              ? format(new Date(refund.createdAt), "MMM d, yyyy h:mm a")
+                              ? demo
+                                ? kigali(refund.createdAt)
+                                : format(new Date(refund.createdAt), "MMM d, yyyy h:mm a")
                               : "-"}
                           </span>
                         </div>
                       </td>
                       <td className="px-6 py-4">
                         <StatusBadge variant={refund.status === "COMPLETED" ? "active" : "pending"}>
-                          {refund.status || "COMPLETED"}
+                          {demo && refund.status === "COMPLETED"
+                            ? refund.shiftReportId
+                              ? "Cash paid"
+                              : "Returned"
+                            : refund.status || "COMPLETED"}
                         </StatusBadge>
                       </td>
                       <td className="px-6 py-4">{refund.reason || "Return"}</td>
                       <td className="px-6 py-4 text-right font-display font-bold text-destructive">
-                        -{fmtMoney(refund.amount)}
+                        {fmtMoney(refund.amount)}
+                        {demo &&
+                          refund.status === "COMPLETED" &&
+                          !refund.shiftReportId &&
+                          refund.paymentType === "CASH" && (
+                            <Button
+                              size="sm"
+                              disabled={loading}
+                              onClick={async () => {
+                                if (
+                                  !confirm(
+                                    "Confirm simulated cash handed back · " +
+                                      fmtMoney(refund.amount),
+                                  )
+                                )
+                                  return;
+                                try {
+                                  await api.post("/api/shift-reports/payout/" + refund.id);
+                                  await fetchRefunds();
+                                } catch (e) {
+                                  toast.error(getApiErrorMessage(e));
+                                }
+                              }}
+                            >
+                              Confirm cash paid
+                            </Button>
+                          )}
                       </td>
                     </tr>
                   ))}
@@ -220,7 +264,21 @@ function RefundsPage() {
   );
 }
 
-function RefundFormModal({ open, onClose, onSuccess, branchId, cashierName, shiftId }: any) {
+function RefundFormModal({
+  open,
+  onClose,
+  onSuccess,
+  branchId,
+  cashierName,
+  shiftId,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSuccess: () => void;
+  branchId: string | null;
+  cashierName?: string;
+  shiftId?: string;
+}) {
   const [orderId, setOrderId] = useState("");
   const [order, setOrder] = useState<OrderDto | null>(null);
   const [loadingOrder, setLoadingOrder] = useState(false);
@@ -250,6 +308,7 @@ function RefundFormModal({ open, onClose, onSuccess, branchId, cashierName, shif
     try {
       await api.post(`/api/refunds`, {
         orderId: order.id,
+        restocked: false,
         amount: order.totalAmount, // full refund
         reason,
         branchId,
@@ -257,7 +316,9 @@ function RefundFormModal({ open, onClose, onSuccess, branchId, cashierName, shif
         cashierName,
         paymentType: order.paymentType,
       });
-      toast.success("Refund processed successfully");
+      toast.success(
+        demo ? "Return recorded. Confirm cash separately." : "Refund processed successfully",
+      );
       setOrder(null);
       setOrderId("");
       onSuccess();
@@ -305,7 +366,11 @@ function RefundFormModal({ open, onClose, onSuccess, branchId, cashierName, shif
               <div className="mb-3 flex items-center justify-between border-b pb-3 text-sm">
                 <span className="text-muted-foreground">Order Date</span>
                 <span className="font-medium">
-                  {order.createdAt ? format(new Date(order.createdAt), "MMM d, yyyy h:mm a") : "-"}
+                  {order.createdAt
+                    ? demo
+                      ? kigali(order.createdAt)
+                      : format(new Date(order.createdAt), "MMM d, yyyy h:mm a")
+                    : "-"}
                 </span>
               </div>
               <div className="mb-3 flex items-center justify-between border-b pb-3 text-sm">
@@ -317,12 +382,12 @@ function RefundFormModal({ open, onClose, onSuccess, branchId, cashierName, shif
                 Order Items ({order.items?.length || 0})
               </div>
               <ul className="space-y-1 mb-4 text-xs text-muted-foreground">
-                {order.items?.slice(0, 3).map((it: any, i: number) => (
+                {order.items?.slice(0, 3).map((it, i: number) => (
                   <li key={i} className="flex justify-between">
                     <span>
                       {it.quantity}x {it.product?.name || `ID: ${it.productId.slice(0, 8)}`}
                     </span>
-                    <span>{fmtMoney(it.price * it.quantity)}</span>
+                    <span>{fmtMoney(demo ? it.price : it.price * it.quantity)}</span>
                   </li>
                 ))}
                 {(order.items?.length || 0) > 3 && <li>...and more</li>}
@@ -354,7 +419,7 @@ function RefundFormModal({ open, onClose, onSuccess, branchId, cashierName, shif
             </div>
           )}
 
-          {!shiftId && (
+          {!demo && !shiftId && (
             <div className="flex items-center gap-2 rounded-lg bg-warning/10 p-3 text-sm text-warning-foreground">
               <AlertCircle className="size-4 shrink-0" />
               <span>

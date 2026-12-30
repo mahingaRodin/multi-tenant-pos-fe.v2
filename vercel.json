@@ -1,10 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "npm ci",
-  "rewrites": [
-    {
-      "source": "/api/:path*",
-      "destination": "http://4.168.192.169:5000/api/:path*"
+  "git": {
+    "deploymentEnabled": {
+      "feature/msp-private-demo": false
     }
-  ]
+  }
 }
