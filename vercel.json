@@ -3,7 +3,8 @@
   "installCommand": "npm ci",
   "git": {
     "deploymentEnabled": {
-      "feature/msp-private-demo": false
+      "feature/msp-private-demo": false,
+      "staging": false
     }
   }
 }
