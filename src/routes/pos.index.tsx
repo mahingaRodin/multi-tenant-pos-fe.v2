@@ -1,3 +1,5 @@
+import { demo } from "@/lib/register";
+import { Till } from "@/components/Register";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -69,6 +71,7 @@ function PosTerminal() {
   const [inventory, setInventory] = useState<Record<string, number>>({});
   const [productQuery, setProductQuery] = useState("");
   const [loadingProducts, setLoadingProducts] = useState(false);
+  const [revision, bump] = useState(0);
   const [shiftLoading, setShiftLoading] = useState(false);
 
   const [customers, setCustomers] = useState<CustomerDto[]>([]);
@@ -111,7 +114,9 @@ function PosTerminal() {
     (async () => {
       try {
         const r = await api.get<PagedResponse<ProductDto>>(
-          productQuery.trim() ? `/api/products/store/${storeId}/search` : `/api/products/store/${storeId}`,
+          productQuery.trim()
+            ? `/api/products/store/${storeId}/search`
+            : `/api/products/store/${storeId}`,
           { params: { page: productPage, size: 12, keyword: productQuery.trim() || undefined } },
         );
         if (active) {
@@ -137,9 +142,12 @@ function PosTerminal() {
     let active = true;
     (async () => {
       try {
-        const r = await api.get<PagedResponse<InventoryDto>>(`/api/inventories/branch/${branchId}`, {
-          params: { page: 0, size: 200 },
-        });
+        const r = await api.get<PagedResponse<InventoryDto>>(
+          `/api/inventories/branch/${branchId}`,
+          {
+            params: { page: 0, size: 200 },
+          },
+        );
         if (!active) return;
         const map: Record<string, number> = {};
         for (const inv of unwrapPage<InventoryDto>(r.data).items) {
@@ -153,10 +161,11 @@ function PosTerminal() {
     return () => {
       active = false;
     };
-  }, [branchId]);
+  }, [branchId, revision]);
 
   // Customer search (debounced)
   useEffect(() => {
+    if (demo) return;
     const handle = setTimeout(async () => {
       try {
         const path = customerQuery.trim()
@@ -177,7 +186,7 @@ function PosTerminal() {
       setElapsed("");
       return;
     }
-    const start = new Date(currentShift.shiftStart).getTime();
+    const start = new Date(currentShift.shiftStart + (demo ? "Z" : "")).getTime();
     const tick = () => {
       const ms = Date.now() - start;
       const h = Math.floor(ms / 3_600_000);
@@ -238,7 +247,7 @@ function PosTerminal() {
     const payload: OrderDto = {
       branchId,
       cashierId: userId ?? undefined,
-      customerId: customerId ?? undefined,
+      customerId: demo ? undefined : (customerId ?? undefined),
       paymentType,
       totalAmount: total,
       items: items.map((i) => ({
@@ -249,7 +258,15 @@ function PosTerminal() {
     };
     setSubmitting(true);
     try {
-      const r = await api.post<OrderDto>("/api/orders", payload);
+      const key = "sale-" + currentShift.id + JSON.stringify(payload);
+      const requestId = demo ? (sessionStorage.getItem(key) ?? crypto.randomUUID()) : undefined;
+      if (requestId) sessionStorage.setItem(key, requestId);
+      const r = await api.post<OrderDto>(
+        "/api/orders",
+        demo ? { ...payload, requestId, shiftId: currentShift.id } : payload,
+      );
+      if (demo) sessionStorage.removeItem(key);
+      bump((n) => n + 1);
       setReceipt(r.data);
       clearCart();
       setTendered("");
@@ -295,7 +312,9 @@ function PosTerminal() {
           )}
         </div>
         <div>
-          {currentShift ? (
+          {demo ? (
+            <Till current={currentShift} onChange={setCurrentShift} />
+          ) : currentShift ? (
             <Button variant="outline" onClick={endShift} disabled={shiftLoading}>
               {shiftLoading ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -380,7 +399,11 @@ function PosTerminal() {
                       )}
                     >
                       <div className="mb-2 grid aspect-square place-items-center overflow-hidden rounded-lg bg-muted">
-                        <img src={productImg(p.image)} alt={p.name} className="h-full w-full object-cover" />
+                        <img
+                          src={productImg(p.image)}
+                          alt={p.name}
+                          className="h-full w-full object-cover"
+                        />
                       </div>
                       <div className="line-clamp-2 text-sm font-medium">{p.name}</div>
                       {p.sku && <div className="text-xs text-muted-foreground">{p.sku}</div>}
@@ -426,47 +449,51 @@ function PosTerminal() {
               )}
             </div>
             {/* Customer */}
-            <div className="mt-3 space-y-2">
-              <Label className="text-xs">Customer</Label>
-              <div className="relative">
-                <Input
-                  value={customerQuery}
-                  onChange={(e) => setCustomerQuery(e.target.value)}
-                  placeholder="Search customer or leave blank for guest"
-                  className="pr-9"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowNewCustomer(true)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted"
-                  title="New customer"
-                >
-                  <UserPlus className="size-4" />
-                </button>
-              </div>
-              {customerQuery && customers.length > 0 && (
-                <div className="max-h-40 overflow-auto rounded-md border bg-popover">
-                  {customers.map((c) => (
-                    <button
-                      key={c.id}
-                      onClick={() => {
-                        setCustomer(c.id ?? null);
-                        setCustomerQuery(`${c.firstName} ${c.lastName}`);
-                      }}
-                      className={cn(
-                        "flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-accent/10",
-                        customerId === c.id && "bg-accent/15",
-                      )}
-                    >
-                      <span>
-                        {c.firstName} {c.lastName}
-                      </span>
-                      <span className="text-xs text-muted-foreground">{c.email}</span>
-                    </button>
-                  ))}
+            {demo ? (
+              <p className="text-sm text-muted-foreground">Guest · Simulated payments only</p>
+            ) : (
+              <div className="mt-3 space-y-2">
+                <Label className="text-xs">Customer</Label>
+                <div className="relative">
+                  <Input
+                    value={customerQuery}
+                    onChange={(e) => setCustomerQuery(e.target.value)}
+                    placeholder="Search customer or leave blank for guest"
+                    className="pr-9"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewCustomer(true)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted"
+                    title="New customer"
+                  >
+                    <UserPlus className="size-4" />
+                  </button>
                 </div>
-              )}
-            </div>
+                {customerQuery && customers.length > 0 && (
+                  <div className="max-h-40 overflow-auto rounded-md border bg-popover">
+                    {customers.map((c) => (
+                      <button
+                        key={c.id}
+                        onClick={() => {
+                          setCustomer(c.id ?? null);
+                          setCustomerQuery(`${c.firstName} ${c.lastName}`);
+                        }}
+                        className={cn(
+                          "flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-accent/10",
+                          customerId === c.id && "bg-accent/15",
+                        )}
+                      >
+                        <span>
+                          {c.firstName} {c.lastName}
+                        </span>
+                        <span className="text-xs text-muted-foreground">{c.email}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex-1 overflow-auto p-4">
@@ -557,7 +584,7 @@ function PosTerminal() {
                   active={paymentType === "UPI"}
                   onClick={() => setPaymentType("UPI")}
                   icon={Smartphone}
-                  label="UPI"
+                  label={demo ? "Mobile (simulated)" : "UPI"}
                 />
               </div>
             </div>
@@ -761,9 +788,13 @@ function ReceiptDialog({ order, onClose }: { order: OrderDto | null; onClose: ()
           <div className="mx-auto mb-2 flex size-12 items-center justify-center rounded-full bg-success/15 text-success">
             <CheckCircle2 className="size-6" />
           </div>
-          <DialogTitle className="text-center">Order completed</DialogTitle>
+          <DialogTitle className="text-center">
+            {demo ? "Demo receipt" : "Order completed"}
+          </DialogTitle>
           <DialogDescription className="text-center">
-            {order?.id && <span className="font-mono text-xs">#{order.id.slice(0, 8)}</span>}
+            {order?.id && (
+              <span className="font-mono text-xs">#{demo ? order.id : order.id.slice(0, 8)}</span>
+            )}
           </DialogDescription>
         </DialogHeader>
         <div className="rounded-lg border bg-muted/30 p-4">
@@ -773,7 +804,9 @@ function ReceiptDialog({ order, onClose }: { order: OrderDto | null; onClose: ()
                 <span>
                   {it.quantity} × {it.product?.name ?? it.productId.slice(0, 8)}
                 </span>
-                <span className="font-mono tabular-nums">{fmtMoney(it.price * it.quantity)}</span>
+                <span className="font-mono tabular-nums">
+                  {fmtMoney(demo ? it.price : it.price * it.quantity)}
+                </span>
               </li>
             ))}
           </ul>
@@ -783,7 +816,9 @@ function ReceiptDialog({ order, onClose }: { order: OrderDto | null; onClose: ()
           </div>
           <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
             <span>Payment</span>
-            <span>{order?.paymentType}</span>
+            <span>
+              {demo && order?.paymentType === "UPI" ? "Mobile (simulated)" : order?.paymentType}
+            </span>
           </div>
         </div>
         <DialogFooter>

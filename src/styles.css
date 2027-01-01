@@ -241,3 +241,14 @@
     animation: none;
   }
 }
+
+@media print {
+  body:has(#daily) :is(div, main, section):has(#daily) {
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+  body:has(#daily) :is(div, main, section):has(#daily) > :not(:has(#daily), #daily) {
+    display: none !important;
+  }
+}

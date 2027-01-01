@@ -4,7 +4,6 @@ import { useAuthStore } from "@/stores/authStore";
 /**
  * Local: VITE_API_BASE_URL=http://localhost:5000 (see .env.example)
  * Vercel/prod: leave empty so the browser calls same-origin `/api/...`
- * and vercel.json rewrites to the Azure Spring Boot API (avoids mixed content).
  */
 export const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") ??

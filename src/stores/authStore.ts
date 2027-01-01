@@ -56,7 +56,7 @@ export const useAuthStore = create<AuthState>()(
       storeId: null,
       branchId: null,
       userId: null,
-      hasHydrated: typeof window !== "undefined",
+      hasHydrated: false,
       setSession: (jwt, user) => {
         const merged = decodeAndMerge(jwt, user);
         set({ token: jwt, user, ...merged });
@@ -114,7 +114,7 @@ export function dashboardPathFor(role: Role | null): string {
     case "ROLE_STORE_MANAGER":
       return "/store/dashboard";
     case "ROLE_BRANCH_MANAGER":
-      return "/branch/dashboard";
+      return import.meta.env.VITE_REGISTER_DEMO === "true" ? "/branch/shifts" : "/branch/dashboard";
     case "ROLE_BRANCH_CASHIER":
       return "/pos";
     case "ROLE_CUSTOMER":
